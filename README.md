@@ -1,8 +1,10 @@
 # Browser Selector
 
-Barebones Choosy-style default browser for macOS.
+A minimal macOS default-browser app with a cmd-tab-style picker.
 
-When any app opens a link, you get a picker of installed browsers. The last choice for each **source app + link host** pair is remembered and highlighted next time.
+Set it as your default browser. When any app opens a link, you choose among installed browsers. The last choice for each **source app + link host** pair is remembered and highlighted next time.
+
+**License:** [GNU GPLv3](LICENSE)
 
 ## Requirements
 
@@ -40,3 +42,11 @@ Memory key: `sourceAppBundleID|hostname` (e.g. Slack → `github.com` always hig
 - Source app detection uses the Apple Event sender PID when available; otherwise falls back to the frontmost app.
 - Browser list comes from Launch Services handlers for `https:`, filtered to likely browsers.
 - No rules engine, profiles, or extensions — just the picker + memory.
+
+## License
+
+Copyright (C) 2026 RMZI.tech / Robert Alan Ramsay
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+
+See [LICENSE](LICENSE) for the full text.
