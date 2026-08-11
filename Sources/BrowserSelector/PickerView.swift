@@ -29,6 +29,11 @@ struct PickerView: View {
                 .shadow(color: .black.opacity(0.35), radius: 40, y: 18)
         }
         .preferredColorScheme(.dark)
+        .focusable()
+        .onKeyPress(.escape) {
+            controller.cancel()
+            return .handled
+        }
     }
 
     private var iconRow: some View {
