@@ -1,6 +1,12 @@
 import AppKit
 import SwiftUI
 
+/// Borderless panels don't become key by default; we need keyboard for Esc / arrows.
+private final class KeyablePanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
 @MainActor
 final class PickerController: ObservableObject {
     static let shared = PickerController()
@@ -14,7 +20,6 @@ final class PickerController: ObservableObject {
 
     private var panel: NSPanel?
     private var localMonitor: Any?
-    private var globalMonitor: Any?
 
     func present(url: URL, sourceAppID: String?, sourceAppName: String?) {
         self.url = url
@@ -39,6 +44,11 @@ final class PickerController: ObservableObject {
             host: url.host
         )
         open(url: url, in: browser)
+        dismiss(quit: true)
+    }
+
+    /// Cancel without opening the URL — closes the picker and exits.
+    func cancel() {
         dismiss(quit: true)
     }
 
@@ -80,21 +90,21 @@ final class PickerController: ObservableObject {
         hosting.view.wantsLayer = true
         hosting.view.layer?.backgroundColor = NSColor.clear.cgColor
 
-        // Size roughly to icon count (cmd-tab style strip)
         let count = max(browsers.count, 1)
         let width = CGFloat(28 + 28 + count * 112 + max(0, count - 1) * 10)
         let height: CGFloat = 200
 
-        let newPanel = NSPanel(
+        let newPanel = KeyablePanel(
             contentRect: NSRect(x: 0, y: 0, width: width, height: height),
-            styleMask: [.borderless, .nonactivatingPanel],
+            styleMask: [.borderless],
             backing: .buffered,
             defer: false
         )
         newPanel.isOpaque = false
         newPanel.backgroundColor = .clear
-        newPanel.hasShadow = false // SwiftUI draws the soft shadow
+        newPanel.hasShadow = false
         newPanel.isFloatingPanel = true
+        newPanel.becomesKeyOnlyIfNeeded = false
         newPanel.level = .popUpMenu
         newPanel.hidesOnDeactivate = false
         newPanel.isReleasedWhenClosed = false
@@ -103,7 +113,6 @@ final class PickerController: ObservableObject {
         newPanel.contentViewController = hosting
         newPanel.delegate = PanelDelegate.shared
 
-        // Fit content tightly
         hosting.view.layoutSubtreeIfNeeded()
         let fitting = hosting.sizeThatFits(in: NSSize(width: 2000, height: 400))
         if fitting.width > 0, fitting.height > 0 {
@@ -116,6 +125,7 @@ final class PickerController: ObservableObject {
         centerOnActiveScreen(newPanel)
         NSApp.activate(ignoringOtherApps: true)
         newPanel.makeKeyAndOrderFront(nil)
+        newPanel.makeFirstResponder(hosting.view)
         isVisible = true
         installKeyMonitors()
     }
@@ -143,18 +153,13 @@ final class PickerController: ObservableObject {
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.handleKey(event) == true ? nil : event
         }
-
-        // Catch keys even if focus is weird after coming from another app
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            _ = self?.handleKey(event)
-        }
     }
 
     @discardableResult
     private func handleKey(_ event: NSEvent) -> Bool {
         switch event.keyCode {
-        case 53: // escape
-            dismiss(quit: true)
+        case 53: // escape — cancel open, close picker
+            cancel()
             return true
         case 123, 126: // left / up
             moveHighlight(by: -1)
@@ -162,7 +167,7 @@ final class PickerController: ObservableObject {
         case 124, 125: // right / down
             moveHighlight(by: 1)
             return true
-        case 48: // tab — cmd-tab vibe
+        case 48: // tab
             moveHighlight(by: event.modifierFlags.contains(.shift) ? -1 : 1)
             return true
         case 36, 76: // return / keypad enter
@@ -184,10 +189,6 @@ final class PickerController: ObservableObject {
             NSEvent.removeMonitor(localMonitor)
             self.localMonitor = nil
         }
-        if let globalMonitor {
-            NSEvent.removeMonitor(globalMonitor)
-            self.globalMonitor = nil
-        }
     }
 }
 
@@ -196,11 +197,11 @@ final class PanelDelegate: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         Task { @MainActor in
-            PickerController.shared.dismiss(quit: true)
+            PickerController.shared.cancel()
         }
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        // Keep switcher up; don't dismiss on focus quirks
+        // Keep switcher up through brief focus quirks
     }
 }
